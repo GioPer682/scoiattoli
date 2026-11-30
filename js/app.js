@@ -433,7 +433,7 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
       });
     }
 
-const APP_VERSION = '2026-11-28-v4';
+const APP_VERSION = '2026-11-28-v6';
 
 function ensureLatestPageVersion() {
   const url = new URL(window.location.href);
