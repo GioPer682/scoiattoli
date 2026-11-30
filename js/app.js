@@ -305,39 +305,51 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
     }
 
     function initRealtimeDatabase() {
-      if (db) {
-        const docRef = db.collection("asa_portal").doc(FIRESTORE_DOC_ID);
-        docRef.onSnapshot((doc) => {
-          if (doc.exists) {
-            dbState = doc.data();
-            isDbSynced = true;
-            if (dbState.partite) {
-              dbState.partite.forEach(p => {
-                if (p.stato === 'rimandata') p.stato = 'rinviata';
-              });
-            }
-            try { localStorage.setItem(DB_CACHE_KEY, JSON.stringify(dbState)); } catch (e) {}
-            sortPartite();
-            renderAllPublicViews();
-            if (!document.getElementById('view-dirigente').classList.contains('hidden')) {
-              renderRegiaMatchesList();
-            }
-            if (!document.getElementById('view-coach').classList.contains('hidden')) {
-              loadMatchConvocazioni();
-            }
-          } else {
-            docRef.set(defaultDbState);
-          }
-        }, (error) => {
-          console.error("Errore ascolto Firestore in tempo reale:", error);
-          isDbSynced = false;
-          loadLocalFallback();
-        });
+  if (db) {
+    const docRef = db.collection("asa_portal").doc(FIRESTORE_DOC_ID);
+    docRef.onSnapshot((doc) => {
+      if (doc.exists) {
+        const remoteData = doc.data() || {};
+        dbState = {
+          ...JSON.parse(JSON.stringify(defaultDbState)),
+          ...remoteData,
+          partite: Array.isArray(remoteData.partite) ? remoteData.partite : [],
+          disponibilita: remoteData.disponibilita && typeof remoteData.disponibilita === "object"
+            ? remoteData.disponibilita
+            : {},
+          convocazioni: remoteData.convocazioni && typeof remoteData.convocazioni === "object"
+            ? remoteData.convocazioni
+            : {}
+        };
+        isDbSynced = true;
+        if (dbState.partite) {
+          dbState.partite.forEach(p => {
+            if (p.stato === 'rimandata') p.stato = 'rinviata';
+          });
+        }
+        try { localStorage.setItem(DB_CACHE_KEY, JSON.stringify(dbState)); } catch (e) {}
+        sortPartite();
+        renderAllPublicViews();
+        if (!document.getElementById('view-dirigente').classList.contains('hidden')) {
+          renderRegiaMatchesList();
+        }
+        if (!document.getElementById('view-coach').classList.contains('hidden')) {
+          loadMatchConvocazioni();
+        }
       } else {
-        isDbSynced = false;
-        loadLocalFallback();
+        // Blocco di sicurezza: non sovrascrivere mai automaticamente il documento con defaultDbState
+        console.warn(`[Firestore] Documento ${FIRESTORE_DOC_ID} non trovato nello snapshot: scrittura automatica bloccata per evitare azzeramenti.`);
       }
-    }
+    }, (error) => {
+      console.error("Errore ascolto Firestore in tempo reale:", error);
+      isDbSynced = false;
+      loadLocalFallback();
+    });
+  } else {
+    isDbSynced = false;
+    loadLocalFallback();
+  }
+}
 
     function loadLocalFallback() {
       const saved = localStorage.getItem(DB_CACHE_KEY) || localStorage.getItem(DB_LIVE_KEY);
@@ -378,29 +390,36 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
     }
 
     async function saveToDatabase(sectionName) {
-      sortPartite();
-      if (!db) {
-        alert("Connessione al database non disponibile. Impossibile salvare in modalità offline.");
-        return false;
-      }
-      try {
-        const payload = sectionName && dbState[sectionName] !== undefined
-          ? { [sectionName]: dbState[sectionName] }
-          : dbState;
-        await db.collection("asa_portal").doc(FIRESTORE_DOC_ID).update(payload);
-        try { localStorage.setItem(DB_CACHE_KEY, JSON.stringify(dbState)); } catch (e) {}
-        const toast = document.getElementById('regia-toast');
-        if (toast) {
-          toast.classList.remove('hidden');
-          setTimeout(() => toast.classList.add('hidden'), 2500);
-        }
-        return true;
-      } catch (e) {
-        console.error("[Firestore] Errore salvataggio:", e);
-        alert("Salvataggio non riuscito: verifica la connessione internet e riprova.");
-        return false;
-      }
-    }
+  if (typeof ensureLatestPageVersion === "function" && !ensureLatestPageVersion()) {
+    return false;
+  }
+
+  try {
+    localStorage.setItem(DB_CACHE_KEY, JSON.stringify(dbState));
+  } catch (e) {}
+
+  if (!db) {
+    console.warn("[Firestore] Database non inizializzato: salvato solo in cache locale.");
+    return false;
+  }
+
+  if (!sectionName || !(sectionName in dbState)) {
+    console.error(`[Firestore] Salvataggio bloccato: sezione "${sectionName}" non valida o mancante.`);
+    return false;
+  }
+
+  try {
+    const docRef = db.collection("asa_portal").doc(FIRESTORE_DOC_ID);
+    await docRef.update({
+      [sectionName]: dbState[sectionName]
+    });
+    return true;
+  } catch (e) {
+    console.error("[Firestore] Errore salvataggio:", e);
+    alert("Salvataggio non riuscito: verifica la connessione internet e riprova.");
+    return false;
+  }
+}
 
     function sortPartite() {
       if (!dbState.partite) return;
@@ -414,7 +433,7 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
       });
     }
 
-const APP_VERSION = '2026-11-25-v2';
+const APP_VERSION = '22026-11-28-v3';
 
 function ensureLatestPageVersion() {
   const url = new URL(window.location.href);
@@ -1722,19 +1741,31 @@ function verifySiteGate() {
       }).join('');
     }
 
-        function importCalendarioDefinitivoToCloud() {
-      if (!confirm("Sostituire l'elenco partite sul Database Cloud con le 14 gare ufficiali del Calendario Definitivo 2026/2027 (CU n. 0)?")) return;
-      dbState.partite = JSON.parse(JSON.stringify(defaultDbState.partite));
-      dbState.ticker = JSON.parse(JSON.stringify(defaultDbState.ticker));
-      saveToDatabase('partite');
-      renderRegiaMatchesList();
-      populateTickerForm();
-      renderAllPublicViews();
-      if (dbState.partite.length > 0) {
-        loadMatchIntoRegiaForm(dbState.partite[0].id);
-      }
-      alert("Calendario Definitivo (14 gare) pubblicato in tempo reale!");
+      function importCalendarioDefinitivoToCloud() {
+  if (!confirm("Sostituire l'elenco partite sul Database Cloud con le 14 gare ufficiali del Calendario Definitivo 2026/2027 (CU n. 0)?")) return;
+  const existingById = new Map((dbState.partite || []).map(p => [p.id, p]));
+  dbState.partite = JSON.parse(JSON.stringify(defaultDbState.partite)).map(defMatch => {
+    const prev = existingById.get(defMatch.id);
+    if (prev && (prev.risultato || (prev.stato && prev.stato !== "programmata" && prev.stato !== "prossimo_incontro"))) {
+      return {
+        ...defMatch,
+        risultato: prev.risultato || defMatch.risultato,
+        stato: prev.stato || defMatch.stato,
+        nota: prev.nota || defMatch.nota
+      };
     }
+    return defMatch;
+  });
+  dbState.ticker = JSON.parse(JSON.stringify(defaultDbState.ticker));
+  saveToDatabase('partite');
+  renderRegiaMatchesList();
+  populateTickerForm();
+  renderAllPublicViews();
+  if (dbState.partite.length > 0) {
+    loadMatchIntoRegiaForm(dbState.partite[0].id);
+  }
+  alert("Calendario Definitivo (14 gare) pubblicato in tempo reale!");
+}
 
     function prepareNewMatch() {
       document.getElementById('regia-form-mode').innerText = "Nuova Partita / Amichevole";
