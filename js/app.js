@@ -612,18 +612,27 @@ function verifySiteGate() {
       checkSiteGate();
     }
 
-    function formatSquadreVerticali(match) {
-      const squadraA = match.squadraCasa || (match.tipo === 'In Casa' ? 'ASA Cinisello' : match.avversario);
-      const squadraB = match.squadraTrasferta || (match.tipo === 'In Casa' ? match.avversario : 'ASA Cinisello');
+   
+function formatSquadreVerticali(match) {
+  if (!match) return '';
 
-      return `
-        <div class="flex flex-col items-center justify-center gap-0.5 py-1">
-          <span class="text-sm sm:text-base font-black tracking-tight text-[#0f2544] leading-snug">${squadraA}</span>
-          <span class="text-[11px] font-black uppercase tracking-widest text-[#c8102e]">vs</span>
-          <span class="text-sm sm:text-base font-black tracking-tight text-[#0f2544] leading-snug">${squadraB}</span>
-        </div>
-      `;
-    }
+  const isCasa = String(match.tipo || '').trim().toLowerCase() === 'in casa';
+  const squadraA = isCasa
+    ? 'ASA Cinisello'
+    : (match.squadraCasa || match.avversario);
+  const squadraB = isCasa
+    ? match.avversario
+    : (match.squadraTrasferta || 'ASA Cinisello');
+
+  return `
+    <div class="flex flex-col items-center justify-center gap-0.5 py-1">
+      <span class="text-sm sm:text-base font-black tracking-tight text-[#0f2544] leading-snug">${squadraA}</span>
+      <span class="text-[11px] font-black uppercase tracking-widest text-[#c8102e]">vs</span>
+      <span class="text-sm sm:text-base font-black tracking-tight text-[#0f2544] leading-snug">${squadraB}</span>
+    </div>
+  `;
+}
+    
 
     function computeMatchScores(match) {
       const tempiniList = Array.isArray(match.tempini) && match.tempini.length > 0
