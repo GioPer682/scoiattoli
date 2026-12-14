@@ -436,7 +436,7 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
       });
     }
 
-const APP_VERSION = '2026-11-28-v6';
+const APP_VERSION = '2026-12-14-v7';
 
 function ensureLatestPageVersion() {
   const url = new URL(window.location.href);
@@ -1767,43 +1767,9 @@ function canWriteToFirestore() {
 
 
 
-     function importCalendarioDefinitivoToCloud() {
-  if (!canWriteToFirestore()) {
-    return;
-  }
-
-  if (!confirm("ATTENZIONE: questa azione può sovrascrivere i dati del calendario con i valori predefiniti. Vuoi procedere davvero?")) {
-    return;
-  }
-
-  const existingById = new Map((dbState.partite || []).map(p => [p.id, p]));
-  dbState.partite = JSON.parse(JSON.stringify(defaultDbState.partite)).map(defMatch => {
-    const prev = existingById.get(defMatch.id);
-    if (prev) {
-      return {
-        ...defMatch,
-        data: prev.data || defMatch.data,
-        ora: prev.ora || defMatch.ora,
-        sede: prev.sede || defMatch.sede,
-        risultato: prev.risultato || defMatch.risultato,
-        stato: (prev.stato && prev.stato !== "programmata" && prev.stato !== "prossimo_incontro")
-          ? prev.stato
-          : defMatch.stato,
-        nota: prev.nota || defMatch.nota
-      };
-    }
-    return defMatch;
-  });
-
-  dbState.ticker = JSON.parse(JSON.stringify(defaultDbState.ticker));
-  saveToDatabase('partite');
-  renderRegiaMatchesList();
-  populateTickerForm();
-  renderAllPublicViews();
-  if (dbState.partite.length > 0) {
-    loadMatchIntoRegiaForm(dbState.partite[0].id);
-  }
-  alert("Calendario Definitivo (14 gare) riallineato in tempo reale!");
+    function importCalendarioDefinitivoToCloud() {
+  alert("Funzione disattivata: il calendario è già gestito direttamente su database.");
+  return;
 }
 
     function prepareNewMatch() {
