@@ -368,7 +368,10 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
     }
 
     async function savePartialToDatabase(updatePayload) {
-      sortPartite();
+  if (!canWriteToFirestore()) {
+    return false;
+  }
+  sortPartite();
       if (!db) {
         alert("Connessione al database non disponibile. Riprova quando sei online.");
         return false;
@@ -1750,21 +1753,48 @@ function formatSquadreVerticali(match) {
       }).join('');
     }
 
-      function importCalendarioDefinitivoToCloud() {
-  if (!confirm("Sostituire l'elenco partite sul Database Cloud con le 14 gare ufficiali del Calendario Definitivo 2026/2027 (CU n. 0)?")) return;
+function canWriteToFirestore() {
+  if (!db) {
+    alert("Connessione al database non disponibile. Riprova quando sei online.");
+    return false;
+  }
+  if (typeof isDbSynced !== "undefined" && !isDbSynced) {
+    alert("Sincronizzazione con il database non ancora completata. Attendi qualche secondo e riprova.");
+    return false;
+  }
+  return true;
+}
+
+
+
+     function importCalendarioDefinitivoToCloud() {
+  if (!canWriteToFirestore()) {
+    return;
+  }
+
+  if (!confirm("ATTENZIONE: questa azione può sovrascrivere i dati del calendario con i valori predefiniti. Vuoi procedere davvero?")) {
+    return;
+  }
+
   const existingById = new Map((dbState.partite || []).map(p => [p.id, p]));
   dbState.partite = JSON.parse(JSON.stringify(defaultDbState.partite)).map(defMatch => {
     const prev = existingById.get(defMatch.id);
-    if (prev && (prev.risultato || (prev.stato && prev.stato !== "programmata" && prev.stato !== "prossimo_incontro"))) {
+    if (prev) {
       return {
         ...defMatch,
+        data: prev.data || defMatch.data,
+        ora: prev.ora || defMatch.ora,
+        sede: prev.sede || defMatch.sede,
         risultato: prev.risultato || defMatch.risultato,
-        stato: prev.stato || defMatch.stato,
+        stato: (prev.stato && prev.stato !== "programmata" && prev.stato !== "prossimo_incontro")
+          ? prev.stato
+          : defMatch.stato,
         nota: prev.nota || defMatch.nota
       };
     }
     return defMatch;
   });
+
   dbState.ticker = JSON.parse(JSON.stringify(defaultDbState.ticker));
   saveToDatabase('partite');
   renderRegiaMatchesList();
@@ -1773,7 +1803,7 @@ function formatSquadreVerticali(match) {
   if (dbState.partite.length > 0) {
     loadMatchIntoRegiaForm(dbState.partite[0].id);
   }
-  alert("Calendario Definitivo (14 gare) pubblicato in tempo reale!");
+  alert("Calendario Definitivo (14 gare) riallineato in tempo reale!");
 }
 
     function prepareNewMatch() {
