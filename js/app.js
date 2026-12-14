@@ -368,7 +368,10 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
     }
 
     async function savePartialToDatabase(updatePayload) {
-      sortPartite();
+  if (!canWriteToFirestore()) {
+    return false;
+  }
+  sortPartite();
       if (!db) {
         alert("Connessione al database non disponibile. Riprova quando sei online.");
         return false;
@@ -433,7 +436,7 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
       });
     }
 
-const APP_VERSION = '2026-11-28-v6';
+const APP_VERSION = '2026-12-14-v7';
 
 function ensureLatestPageVersion() {
   const url = new URL(window.location.href);
@@ -1750,30 +1753,23 @@ function formatSquadreVerticali(match) {
       }).join('');
     }
 
-      function importCalendarioDefinitivoToCloud() {
-  if (!confirm("Sostituire l'elenco partite sul Database Cloud con le 14 gare ufficiali del Calendario Definitivo 2026/2027 (CU n. 0)?")) return;
-  const existingById = new Map((dbState.partite || []).map(p => [p.id, p]));
-  dbState.partite = JSON.parse(JSON.stringify(defaultDbState.partite)).map(defMatch => {
-    const prev = existingById.get(defMatch.id);
-    if (prev && (prev.risultato || (prev.stato && prev.stato !== "programmata" && prev.stato !== "prossimo_incontro"))) {
-      return {
-        ...defMatch,
-        risultato: prev.risultato || defMatch.risultato,
-        stato: prev.stato || defMatch.stato,
-        nota: prev.nota || defMatch.nota
-      };
-    }
-    return defMatch;
-  });
-  dbState.ticker = JSON.parse(JSON.stringify(defaultDbState.ticker));
-  saveToDatabase('partite');
-  renderRegiaMatchesList();
-  populateTickerForm();
-  renderAllPublicViews();
-  if (dbState.partite.length > 0) {
-    loadMatchIntoRegiaForm(dbState.partite[0].id);
+function canWriteToFirestore() {
+  if (!db) {
+    alert("Connessione al database non disponibile. Riprova quando sei online.");
+    return false;
   }
-  alert("Calendario Definitivo (14 gare) pubblicato in tempo reale!");
+  if (typeof isDbSynced !== "undefined" && !isDbSynced) {
+    alert("Sincronizzazione con il database non ancora completata. Attendi qualche secondo e riprova.");
+    return false;
+  }
+  return true;
+}
+
+
+
+    function importCalendarioDefinitivoToCloud() {
+  alert("Funzione disattivata: il calendario è già gestito direttamente su database.");
+  return;
 }
 
     function prepareNewMatch() {
