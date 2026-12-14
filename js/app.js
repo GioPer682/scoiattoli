@@ -436,7 +436,7 @@ if (window.location.hostname !== 'scoiattoliasabasket.vercel.app') {
       });
     }
 
-const APP_VERSION = '2026-12-14-v7';
+const APP_VERSION = '2026-12-14-v8';
 
 function ensureLatestPageVersion() {
   const url = new URL(window.location.href);
@@ -2783,3 +2783,136 @@ function printListaRPdf() {
       renderRegiaRosterEditor();
       renderRosterMain();
     }
+
+    function formatTimestampForFile(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const yyyy = date.getFullYear();
+  const mm = pad(date.getMonth() + 1);
+  const dd = pad(date.getDate());
+  const hh = pad(date.getHours());
+  const min = pad(date.getMinutes());
+  const ss = pad(date.getSeconds());
+  return `${yyyy}-${mm}-${dd}_${hh}-${min}-${ss}`;
+}
+
+function showRegiaToast(message) {
+  const toast = document.getElementById("regia-toast");
+  if (toast) {
+    if (message) toast.textContent = message;
+    toast.classList.remove("hidden");
+    setTimeout(() => toast.classList.add("hidden"), 2500);
+  }
+}
+
+async function exportFullDatabaseBackupJson() {
+  if (!db) {
+    alert("Connessione al database non disponibile. Riprova quando sei online.");
+    return;
+  }
+
+  const collectionsToExport = ["asa_portal", "atleti", "configurazione"];
+  const snapshot = {
+    meta: {
+      exportedAt: new Date().toISOString(),
+      appVersion: typeof APP_VERSION !== "undefined" ? APP_VERSION : "unknown",
+      docId: typeof FIRESTORE_DOC_ID !== "undefined" ? FIRESTORE_DOC_ID : "default",
+      project: "asa-basket-scoiattoli"
+    },
+    collections: {}
+  };
+
+  try {
+    for (const colName of collectionsToExport) {
+      const querySnapshot = await db.collection(colName).get();
+      const docsMap = {};
+      querySnapshot.forEach((doc) => {
+        docsMap[doc.id] = doc.data();
+      });
+      snapshot.collections[colName] = docsMap;
+    }
+
+    const fileName = `backup-scoiattoli-${formatTimestampForFile()}.json`;
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
+      type: "application/json"
+    });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+
+    showRegiaToast(`Backup esportato: ${fileName}`);
+    alert(`Backup completato e scaricato:\n${fileName}`);
+  } catch (err) {
+    console.error("[Firestore] Errore durante l'esportazione del backup:", err);
+    alert("Errore durante l'esportazione del backup. Controlla la console.");
+  }
+}
+
+function triggerRestoreBackupJson() {
+  if (!canWriteToFirestore()) {
+    return;
+  }
+
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "application/json,.json";
+
+  input.onchange = async (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    try {
+      const rawText = await file.text();
+      const parsed = JSON.parse(rawText);
+
+      if (!parsed || !parsed.collections || typeof parsed.collections !== "object") {
+        alert("File JSON non valido: struttura di backup non riconosciuta.");
+        return;
+      }
+
+      const exportedAt = parsed.meta && parsed.meta.exportedAt
+        ? parsed.meta.exportedAt
+        : "data non specificata";
+
+      const ok1 = confirm(
+        `ATTENZIONE: stai per ripristinare i dati dal file "${file.name}"\nSnapshot del: ${exportedAt}\n\nVuoi continuare?`
+      );
+      if (!ok1) return;
+
+      const ok2 = confirm(
+        "CONFERMA FINALE: i documenti presenti su Firestore verranno sovrascritti con quelli del backup selezionato. Procedere?"
+      );
+      if (!ok2) return;
+
+      for (const [colName, docsMap] of Object.entries(parsed.collections)) {
+        if (!docsMap || typeof docsMap !== "object") continue;
+        for (const [docId, docData] of Object.entries(docsMap)) {
+          await db.collection(colName).doc(docId).set(docData);
+        }
+      }
+
+      if (typeof DB_CACHE_KEY !== "undefined" && typeof dbState !== "undefined") {
+        const mainDoc = parsed.collections.asa_portal && typeof FIRESTORE_DOC_ID !== "undefined"
+          ? parsed.collections.asa_portal[FIRESTORE_DOC_ID]
+          : null;
+        try {
+          localStorage.setItem(DB_CACHE_KEY, JSON.stringify(mainDoc || dbState));
+        } catch (e) {}
+      }
+
+      showRegiaToast("Ripristino completato!");
+      alert("Ripristino completato! Ricarico la pagina per allineare lo stato.");
+      location.reload();
+    } catch (err) {
+      console.error("[Firestore] Errore durante il ripristino del backup:", err);
+      alert("Errore durante la lettura o il ripristino del file JSON.");
+    }
+  };
+
+  input.click();
+}
